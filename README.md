@@ -49,6 +49,12 @@ Or run it straight from a source checkout:
 python -m steward scan --workspace .
 ```
 
+### Use it as a skill
+
+`steward init --skill` copies `SKILL.md` into `~/.claude/skills/steward/` and
+`~/.dsh/skills/steward/`. A new session then discovers it on its own: the agent knows
+when to scan, proposes a plan, and waits for your yes before `apply`.
+
 ## Commands
 
 | Command | What it does |
@@ -61,9 +67,9 @@ python -m steward scan --workspace .
 | `steward restore PLAN --yes` | Restore a plan's files from quarantine |
 | `steward weekly [--live]` | Digest of scan history over the last 7 days |
 | `steward register --session ID` | Record one session's touched files (used by hooks) |
-| `steward sediment --title T --tag K` | Commit a completed task to an Obsidian vault |
+| `steward sediment --select 3,7 --note "why it is worth keeping"` | Commit a completed task to an Obsidian vault |
 | `steward audit` | Machine-wide scan across agent homes and projects |
-| `steward init --dsh --claude` | Install the DSH plugin and Claude Code hook |
+| `steward init --dsh --claude --skill` | Install the DSH plugin, Claude Code hook, and the agent skill |
 
 Every command accepts `--state-dir` (default `~/.steward`; it falls back to the
 system temp directory when the home directory is not writable).

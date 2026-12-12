@@ -63,10 +63,11 @@ def build_parser():
     register_cmd.add_argument("--session", required=True, help="会话 id")
     register_cmd.add_argument("--agent", default="dsh", help="会话所属 agent，默认 dsh")
 
-    init_cmd = allow_state_after(sub.add_parser("init", help="把 steward 装成 DSH 插件、Claude Code 钩子"))
+    init_cmd = allow_state_after(sub.add_parser("init", help="把 steward 装成 DSH 插件、Claude Code 钩子和 agent skill"))
     init_cmd.add_argument("--dsh", action="store_true", help="生成 DSH 插件目录")
     init_cmd.add_argument("--claude", action="store_true", help="装 Claude Code SessionEnd 钩子")
-    init_cmd.add_argument("--all", action="store_true", dest="all_agents", help="两者都装")
+    init_cmd.add_argument("--skill", action="store_true", help="把 SKILL.md 装进 Claude Code / DSH 的 skills 目录")
+    init_cmd.add_argument("--all", action="store_true", dest="all_agents", help="全部装（插件、钩子、skill）")
     init_cmd.add_argument("--remove", action="store_true", help="撤掉 init 装的东西")
     init_cmd.add_argument("--python", default=None, help="钩子/插件用的 python 路径，默认当前解释器")
     init_cmd.add_argument("--force", action="store_true", help="覆盖已生成的插件目录")
@@ -440,18 +441,24 @@ def _cmd_init(args):
     if args.remove:
         bundle = install.remove_dsh_bundle(home)
         hook = install.remove_claude_hook(home)
+        skills = install.remove_skill(home)
         if bundle:
             sys.stdout.write("已删除 DSH 插件目录：%s（插件列表里如还留着，请在插件页移除）\n" % bundle)
         else:
             sys.stdout.write("没有 init 生成的 DSH 插件目录。\n")
         sys.stdout.write("Claude 钩子：%s\n" % ("已移除" if hook else "没有装过"))
+        sys.stdout.write("Skill：%s\n" % ("已删除 %d 个目录" % len(skills) if skills else "没有装过"))
         return 0
 
-    explicit = args.dsh or args.claude or args.all_agents
+    explicit = args.dsh or args.claude or args.skill or args.all_agents
     want_dsh = args.dsh or args.all_agents or (not explicit and found["dsh"])
     want_claude = args.claude or args.all_agents or (not explicit and found["claude"])
+    skill_agents = [name for name in ("claude", "dsh") if found[name]]
+    if explicit and not skill_agents:
+        skill_agents = ["claude", "dsh"]
+    want_skill = bool(skill_agents) and (args.skill or args.all_agents or not explicit)
     python = args.python or sys.executable
-    steps = int(want_dsh) + int(want_claude)
+    steps = int(want_dsh) + int(want_claude) + int(want_skill)
     index = 0
 
     if want_dsh:
@@ -469,9 +476,18 @@ def _cmd_init(args):
             sys.stderr.write("错误：%s\n" % error)
             return 1
         sys.stdout.write("[%d/%d] Claude 钩子：%s（%s）\n" % (index, steps, script, status))
+    if want_skill:
+        index += 1
+        results = install.install_skill(home, agents=skill_agents, dry_run=args.dry_run)
+        for offset, (dest, status) in enumerate(results):
+            if offset == 0:
+                sys.stdout.write("[%d/%d] Skill：%s（%s）\n" % (index, steps, dest, status))
+            else:
+                sys.stdout.write("        %s（%s）\n" % (dest, status))
+        sys.stdout.write("      新会话里 agent 会自己发现 steward，不用记命令\n")
 
     if not steps:
-        sys.stdout.write("没有探测到 DSH 或 Claude，可以用 --dsh / --claude 手动指定。\n")
+        sys.stdout.write("没有探测到 DSH 或 Claude，可以用 --dsh / --claude / --skill 手动指定。\n")
     else:
         sys.stdout.write("\n下一步：steward scan --workspace .\n")
     return 0

@@ -110,5 +110,45 @@ class InitCliTest(unittest.TestCase):
             self.assertIn("没有探测到", out.getvalue())
 
 
+class SkillTest(unittest.TestCase):
+    def test_install_skill_copies_into_both_homes(self):
+        with TempDir() as root:
+            results = install.install_skill(root)
+            self.assertEqual(len(results), 2)
+            for dest, status in results:
+                self.assertEqual(status, "written")
+                path = os.path.join(dest, "SKILL.md")
+                self.assertTrue(os.path.isfile(path))
+                with open(path, encoding="utf-8") as handle:
+                    text = handle.read()
+                self.assertIn("name: steward", text)
+                self.assertIn("Never skip the plan step", text)
+
+    def test_remove_skill_only_removes_own_dir(self):
+        with TempDir() as root:
+            others = os.path.join(root, ".claude", "skills", "other")
+            os.makedirs(others)
+            with open(os.path.join(others, "SKILL.md"), "w", encoding="utf-8") as handle:
+                handle.write("other")
+            install.install_skill(root, agents=("claude",))
+            removed = install.remove_skill(root)
+            self.assertEqual(len(removed), 1)
+            self.assertFalse(os.path.isdir(os.path.join(root, ".claude", "skills", "steward")))
+            self.assertTrue(os.path.isdir(others))
+
+    def test_cli_init_skill_flag(self):
+        with TempDir() as root:
+            os.makedirs(os.path.join(root, ".dsh"))
+            os.makedirs(os.path.join(root, ".claude"))
+            with mock.patch.object(os.path, "expanduser", lambda value: root):
+                with capture() as (out, err):
+                    code = cli.main(["init", "--skill"])
+            self.assertEqual(code, 0)
+            self.assertIn("Skill", out.getvalue())
+            self.assertTrue(
+                os.path.isfile(os.path.join(root, ".dsh", "skills", "steward", "SKILL.md"))
+            )
+
+
 if __name__ == "__main__":
     unittest.main()

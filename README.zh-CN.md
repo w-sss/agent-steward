@@ -35,6 +35,12 @@ steward restore <计划文件> --yes    # 原样放回
 python -m steward scan --workspace .
 ```
 
+### 当成 skill 用
+
+`steward init --skill` 会把 `SKILL.md` 拷进 `~/.claude/skills/steward/` 和
+`~/.dsh/skills/steward/`。之后新会话会自己发现它：agent 知道什么时候该扫、先给计划、
+在你点头之前不会执行 `apply`。
+
 ## 命令一览
 
 | 命令 | 作用 |
@@ -47,9 +53,9 @@ python -m steward scan --workspace .
 | `steward restore 计划 --yes` | 从隔离区原位放回 |
 | `steward weekly [--live]` | 最近 7 天扫描历史的周报 |
 | `steward register --session ID` | 登记一次会话碰过的文件（钩子调用） |
-| `steward sediment --title 标题 --tag 标签` | 把完成的任务沉淀进 Obsidian 笔记库 |
+| `steward sediment --select 3,7 --note "为什么值得留"` | 把完成的任务沉淀进 Obsidian 笔记库 |
 | `steward audit` | 机器级盘点：所有 agent 家目录与项目 |
-| `steward init --dsh --claude` | 安装 DSH 插件与 Claude Code 钩子 |
+| `steward init --dsh --claude --skill` | 安装 DSH 插件、Claude Code 钩子与 agent skill |
 
 所有命令都接受 `--state-dir`（默认 `~/.steward`；家目录不可写时自动退到系统临时目录）。
 

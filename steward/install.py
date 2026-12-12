@@ -10,6 +10,8 @@ import shutil
 import sys
 
 TEMPLATE_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates", "dsh")
+SKILL_TEMPLATE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "templates", "skill")
+SKILL_NAME = "steward"
 
 CORDIS_TEMPLATE = """- insert:
     - id: steward-autoregister
@@ -192,3 +194,42 @@ def remove_dsh_bundle(home=None):
         return None
     shutil.rmtree(dest)
     return dest
+
+
+def skill_dirs(home=None):
+    """skill 的安装位置：每个 agent 自己认的目录，不混放。"""
+    base = home_of(home)
+    return {
+        "claude": os.path.join(base, ".claude", "skills", SKILL_NAME),
+        "dsh": os.path.join(base, ".dsh", "skills", SKILL_NAME),
+    }
+
+
+def install_skill(home=None, agents=("claude", "dsh"), dry_run=False):
+    """把 SKILL.md 拷到 agent 的 skills 目录；返回 [(目录, 状态)]。
+
+    只写 SKILL_NAME 这一层目录，不碰 skills 目录里别的东西。
+    """
+    found = skill_dirs(home)
+    results = []
+    source = os.path.join(SKILL_TEMPLATE, "SKILL.md")
+    for name in agents:
+        dest = found[name]
+        status = "written"
+        if dry_run:
+            results.append((dest, "would-written"))
+            continue
+        os.makedirs(dest, exist_ok=True)
+        shutil.copy2(source, os.path.join(dest, "SKILL.md"))
+        results.append((dest, status))
+    return results
+
+
+def remove_skill(home=None):
+    """删掉 init 装的那两个 skill 目录；返回删掉的路径。"""
+    removed = []
+    for dest in skill_dirs(home).values():
+        if os.path.isdir(dest):
+            shutil.rmtree(dest)
+            removed.append(dest)
+    return removed
