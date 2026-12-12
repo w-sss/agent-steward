@@ -119,6 +119,7 @@ def build_parser():
     report_cmd.add_argument("--out", default=None, help="报告输出目录，默认 <状态目录>/reports")
     report_cmd.add_argument("--days", type=int, default=7, help="趋势窗口天数，默认 7")
     report_cmd.add_argument("--open", action="store_true", dest="open_after", help="生成后用默认浏览器打开")
+    report_cmd.add_argument("--table", action="store_true", help="输出紧凑表格（给 agent 读，不落盘）")
     report_cmd.add_argument("--json", action="store_true", dest="as_json", help="只打印模型 JSON，不写 HTML")
 
     quarantine_cmd = allow_state_after(sub.add_parser("quarantine", help="看隔离区：有哪些、怎么恢复"))
@@ -581,6 +582,10 @@ def _cmd_report(args):
     if args.as_json:
         sys.stdout.write(json.dumps(model, ensure_ascii=False, indent=2) + "\n")
         return 2 if model["hazards"] and any(model["hazards"].values()) else 0
+
+    if getattr(args, "table", False):
+        sys.stdout.write(html_report.table(model) + "\n")
+        return 2 if any(model["hazards"].values()) else 0
 
     out_dir = args.out or os.path.join(state_dir, "reports")
     path = html_report.write(model, out_dir)

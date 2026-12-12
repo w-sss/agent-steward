@@ -180,6 +180,50 @@ def _bar(value, maximum, color):
     )
 
 
+def table(model):
+    """给 agent 读的紧凑表格：只到合集层，几百字，不落盘。"""
+    totals = model["totals"]
+    hazards = model.get("hazards") or {}
+    lines = ["范围：%s · 生成于 %s" % (model.get("scope_label") or "全部", model["generated"])]
+    lines.append(
+        "共 %d 件 / %s；可清 %s；注入口 %d 处；隔离区 %s"
+        % (
+            totals["files"],
+            report.human_bytes(totals["bytes"]),
+            report.human_bytes(totals["clearable_bytes"]),
+            model["injection"].get("是", 0) + model["injection"].get("可能", 0),
+            report.human_bytes(model["quarantine_bytes"]),
+        )
+    )
+    lines.append("")
+    lines.append("| agent | 合集 | 用途 | 件数 | 体积 | 可清 | 最近 |")
+    lines.append("| --- | --- | --- | ---: | ---: | ---: | --- |")
+    for group in model.get("collection_groups") or []:
+        for collection in group["collections"]:
+            lines.append(
+                "| %s | %s | %s | %d | %s | %s | %s |"
+                % (
+                    group["agent"],
+                    collection["name"],
+                    collection["purpose"],
+                    collection["files"],
+                    report.human_bytes(collection["bytes"]),
+                    report.human_bytes(collection["clearable_bytes"]),
+                    collection["newest_text"],
+                )
+            )
+    counts = {code: len(items or []) for code, items in hazards.items()}
+    if any(counts.values()):
+        lines.append("")
+        lines.append(
+            "危险项：空注入口 %d、超大注入口 %d、凭据 %d（路径见 HTML 或 --json）"
+            % (counts.get("empty_injection", 0), counts.get("huge_injection", 0), counts.get("credential", 0))
+        )
+    lines.append("")
+    lines.append("文件明细与操作命令：steward report（HTML），或 --json 取机器数据。")
+    return "\n".join(lines)
+
+
 def render(model):
     totals = model["totals"]
     clearance = totals["clearable_bytes"]
@@ -265,7 +309,7 @@ ul{margin:8px 0;padding-left:20px}li{margin:4px 0}
     parts.append("<h2>合集：先看这一层</h2>")
     parts.append(
         '<div class="note">合集 = 同一 agent 下、同一个一级目录（或根目录）的一组产物。'
-        "安全裁定不变，这里回答“这是什么、该不该看”。文件明细默认折叠。</div>"
+        "安全裁定不变。文件明细默认折叠。</div>"
     )
     groups = model.get("collection_groups") or []
     if not groups:
@@ -283,21 +327,12 @@ ul{margin:8px 0;padding-left:20px}li{margin:4px 0}
         )
         parts.append(
             "<table><tr><th>合集</th><th>用途</th><th>文件</th><th>体积</th>"
-            "<th>可清</th><th>最近</th><th>是什么</th></tr>"
+            "<th>可清</th><th>最近</th></tr>"
         )
         for collection in group["collections"]:
-            samples = collection.get("samples") or []
-            what = "；".join(
-                "%s%s"
-                % (
-                    sample["name"],
-                    ("：" + sample["head"][:46]) if sample["head"] else "（%s）" % sample["type_label"],
-                )
-                for sample in samples
-            ) or "—"
             parts.append(
                 "<tr><td><code>%s</code><br><span class='note'>%s</span></td>"
-                "<td>%s</td><td>%d</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>"
+                "<td>%s</td><td>%d</td><td>%s</td><td>%s</td><td>%s</td></tr>"
                 % (
                     _esc(collection["name"]),
                     _esc(collection["path"]),
@@ -306,7 +341,6 @@ ul{margin:8px 0;padding-left:20px}li{margin:4px 0}
                     report.human_bytes(collection["bytes"]),
                     report.human_bytes(collection["clearable_bytes"]),
                     _esc(collection["newest_text"]),
-                    _esc(what),
                 )
             )
         parts.append("</table>")

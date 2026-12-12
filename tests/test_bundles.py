@@ -70,13 +70,13 @@ class BundleTest(unittest.TestCase):
             self.assertEqual(names["src"]["purpose"], "项目代码")
             self.assertEqual(names["（根目录）"]["purpose"], "项目文档")
             self.assertEqual(names["src"]["files"], 1)
-            self.assertEqual(len(names["src"]["samples"]), 1)
-            self.assertEqual(names["src"]["samples"][0]["type_label"], "Python 源码")
+            self.assertEqual(len(names["src"]["top_files"]), 1)
+            self.assertEqual(names["src"]["top_files"][0]["type_label"], "Python 源码")
             groups = bundles.by_agent(built)
             self.assertEqual(groups[0]["agent"], "项目")
             self.assertEqual(groups[0]["files"], 3)
 
-    def test_credential_bundle_has_no_samples(self):
+    def test_credential_bundle_keeps_type_hidden(self):
         item = SimpleNamespace(
             path="Z:/secret/auth.json",
             relpath="auth.json",
@@ -94,8 +94,26 @@ class BundleTest(unittest.TestCase):
         )
         built = bundles.build([result])
         self.assertEqual(built[0]["purpose"], "凭据")
-        self.assertEqual(built[0]["samples"], [])
+        self.assertEqual(built[0]["top_files"][0]["type_label"], "")
         self.assertIn("steward scan --agent codex", built[0]["action"])
+
+
+class ReportTableTest(unittest.TestCase):
+    def test_table_output_is_compact_and_does_not_write_html(self):
+        with TempDir() as root:
+            write_file(root, "logs/a.log", content=b"x\n")
+            write_file(root, "src/a.py", content=b"print(1)\n")
+            state_dir = os.path.join(root, "state")
+            with capture() as (out, err):
+                code = cli.main(
+                    ["report", "--workspace", root, "--table", "--state-dir", state_dir]
+                )
+            text = out.getvalue()
+            self.assertEqual(code, 0)
+            self.assertIn("| agent | 合集 |", text)
+            self.assertIn("日志", text)
+            self.assertNotIn("是什么", text)
+            self.assertFalse(os.path.isdir(os.path.join(state_dir, "reports")))
 
 
 class CurrentSessionTest(unittest.TestCase):

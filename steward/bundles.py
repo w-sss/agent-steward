@@ -26,7 +26,6 @@ PURPOSE_BY_KIND = {
     "unknown": "未分类",
 }
 
-SAMPLE_LIMIT = 3
 FILES_SAMPLE_LIMIT = 40
 
 
@@ -45,7 +44,7 @@ def _purpose(collection):
     label = PURPOSE_BY_KIND.get(dominant)
     if label and not label.startswith("未分类"):
         return label
-    for sample in collection.get("samples") or []:
+    for sample in collection.get("top_files") or []:
         text = sample.get("type_label", "")
         if "数据库" in text or text in (
             "JSON 数据", "YAML 配置", "TOML 配置", "INI 配置", "配置文件",
@@ -69,25 +68,6 @@ def _action(collection):
     return 'steward scan --workspace "%s"' % collection["root"]
 
 
-def _samples(artifacts):
-    picks = sorted(artifacts, key=lambda item: item.size, reverse=True)[:SAMPLE_LIMIT]
-    samples = []
-    for item in picks:
-        data = fingerprint.fingerprint(item.path, item.size, item.kind)
-        if not data:
-            continue
-        samples.append(
-            {
-                "name": os.path.basename(item.path),
-                "size": item.size,
-                "type_label": data["type_label"],
-                "head": data["head"],
-                "error_hits": data["error_hits"],
-            }
-        )
-    return samples
-
-
 def _top_files(artifacts, limit=12):
     picks = sorted(artifacts, key=lambda item: item.size, reverse=True)[:limit]
     rows = []
@@ -100,7 +80,6 @@ def _top_files(artifacts, limit=12):
                 "verdict": item.verdict,
                 "injection": item.injection,
                 "type_label": data.get("type_label", ""),
-                "head": data.get("head", ""),
             }
         )
     return rows
@@ -149,15 +128,11 @@ def build(results):
 
     collections = []
     for entry in buckets.values():
-        entry["samples"] = _samples(entry["artifacts"])
-        entry["purpose"] = _purpose(entry)
         entry["top_files"] = _top_files(entry["artifacts"])
+        entry["purpose"] = _purpose(entry)
         entry["action"] = _action(entry)
         entry["newest_text"] = time.strftime("%Y-%m-%d", time.localtime(entry["newest"]))
         entry["oldest_text"] = time.strftime("%Y-%m-%d", time.localtime(entry["oldest"]))
-        entry["is_empty_content"] = all(
-            sample.get("head") == "" and not sample.get("type_label") for sample in entry["samples"]
-        )
         entry.pop("artifacts", None)
         collections.append(entry)
     collections.sort(key=lambda item: item["bytes"], reverse=True)

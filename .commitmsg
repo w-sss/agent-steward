@@ -1,0 +1,5 @@
+0.6.1: 去掉合集文字列，新增 report --table
+
+- 合集表只留 agent/合集/用途/件数/体积/可清/最近
+- 指纹只用于类型标签，不再带首行文本
+- 新增 report --table：给 agent 读的 Markdown 表，约 4 KB，不落盘
