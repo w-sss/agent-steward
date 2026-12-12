@@ -9,7 +9,19 @@ import os
 import sys
 from types import SimpleNamespace
 
-from . import audit, history, install, plan as planner, report, scan, sediment, session, state, weekly
+from . import (
+    audit,
+    history,
+    html_report,
+    install,
+    plan as planner,
+    report,
+    scan,
+    sediment,
+    session,
+    state,
+    weekly,
+)
 
 
 class _Parser(argparse.ArgumentParser):
@@ -98,6 +110,20 @@ def build_parser():
     audit_cmd.add_argument("--workspace", action="append", dest="workspaces", default=None, help="额外纳入的项目目录，可重复")
     audit_cmd.add_argument("--limit", type=int, default=20, help="每类最多列 N 项，默认 20")
     audit_cmd.add_argument("--json", action="store_true", dest="as_json", help="输出 JSON")
+
+    report_cmd = allow_state_after(sub.add_parser("report", help="生成可视化报告（自包含 HTML）"))
+    report_cmd.add_argument("--workspace", default=None, help="工作区，默认当前目录")
+    report_cmd.add_argument("--no-workspace", action="store_true", help="只扫 agent 家目录，不扫工作区")
+    report_cmd.add_argument("--agent", action="append", dest="agents", default=None, help="只看某个 agent，可重复")
+    report_cmd.add_argument("--out", default=None, help="报告输出目录，默认 <状态目录>/reports")
+    report_cmd.add_argument("--days", type=int, default=7, help="趋势窗口天数，默认 7")
+    report_cmd.add_argument("--open", action="store_true", dest="open_after", help="生成后用默认浏览器打开")
+    report_cmd.add_argument("--json", action="store_true", dest="as_json", help="只打印模型 JSON，不写 HTML")
+
+    quarantine_cmd = allow_state_after(sub.add_parser("quarantine", help="看隔离区：有哪些、怎么恢复"))
+    quarantine_cmd.add_argument("--json", action="store_true", dest="as_json", help="输出 JSON")
+
+    sub.add_parser("guide", help="一分钟看懂 steward 能做什么")
     return parser
 
 
@@ -207,6 +233,8 @@ def _cmd_apply(args):
         sys.stderr.write("错误：%s\n" % error)
         return 1
     sys.stdout.write("已移动 %d 项到隔离区，清单在：%s\n" % (len(manifest["items"]), os.path.dirname(manifest["items"][0]["dest"])))
+    sys.stdout.write("隔离区里的东西仍占磁盘，随时可 restore；看全貌：steward quarantine\n")
+    sys.stdout.write("可视化回顾：steward report --open\n")
     return 0
 
 
@@ -430,6 +458,152 @@ def _cmd_audit(args):
     return 2 if summary["hazard_count"] else 0
 
 
+def _open_path(path):
+    try:
+        if os.name == "nt":
+            os.startfile(path)  # noqa: S606 - 用户在本地主动要求打开
+        else:
+            import subprocess
+
+            subprocess.Popen(["xdg-open", path])
+    except (OSError, AttributeError):
+        sys.stderr.write("提示：没打开浏览器，报告在 %s\n" % path)
+
+
+def _cmd_report(args):
+    state_dir = _state_dir(args)
+    targets = args.agents if args.agents else sorted(scan.AGENT_HOMES)
+    results = []
+    skipped = []
+    errors = []
+    for name in targets:
+        try:
+            home = scan.agent_home(name)
+        except scan.ScanError as error:
+            errors.append(str(error))
+            continue
+        if not os.path.isdir(home):
+            skipped.append(name)
+            continue
+        try:
+            results.append(scan.scan_agent(name))
+        except (scan.ScanError, session.SessionError) as error:
+            errors.append("%s：%s" % (name, error))
+
+    workspaces = []
+    if not args.no_workspace:
+        workspace = args.workspace or os.getcwd()
+        try:
+            results.append(scan.scan_workspace(workspace))
+            workspaces.append(workspace)
+        except (scan.ScanError, session.SessionError, OSError) as error:
+            errors.append("%s：%s" % (workspace, error))
+
+    for message in errors:
+        sys.stderr.write("跳过：%s\n" % message)
+
+    model = html_report.collect(
+        results,
+        state_dir,
+        skipped=skipped,
+        workspaces=workspaces,
+        days=max(1, args.days),
+    )
+    if args.as_json:
+        sys.stdout.write(json.dumps(model, ensure_ascii=False, indent=2) + "\n")
+        return 2 if model["hazards"] and any(model["hazards"].values()) else 0
+
+    out_dir = args.out or os.path.join(state_dir, "reports")
+    path = html_report.write(model, out_dir)
+    sys.stdout.write("报告：%s\n" % path)
+    totals = model["totals"]
+    sys.stdout.write(
+        "共 %d 件 / %s；可清 %s；隔离区 %s。\n"
+        % (
+            totals["files"],
+            report.human_bytes(totals["bytes"]),
+            report.human_bytes(totals["clearable_bytes"]),
+            report.human_bytes(model["quarantine_bytes"]),
+        )
+    )
+    if args.open_after:
+        _open_path(path)
+    return 2 if any(model["hazards"].values()) else 0
+
+
+def _quarantine_items(state_dir):
+    items = []
+    for plan in html_report._plans(state_dir):
+        if plan.get("status") != "applied":
+            continue
+        folder = os.path.join(state.quarantine_root(state_dir), plan.get("id", ""))
+        if not os.path.isdir(folder):
+            continue
+        files, size = html_report._dir_stats(folder)
+        items.append(
+            {
+                "id": plan.get("id"),
+                "created": plan.get("created", ""),
+                "items": len(plan.get("items") or []),
+                "bytes": size,
+                "files_on_disk": files,
+                "plan": os.path.join(state.plans_dir(state_dir), "%s.json" % plan.get("id")),
+            }
+        )
+    return items
+
+
+def _cmd_quarantine(args):
+    state_dir = _state_dir(args)
+    items = _quarantine_items(state_dir)
+    if args.as_json:
+        sys.stdout.write(json.dumps({"items": items, "root": state.quarantine_root(state_dir)}, ensure_ascii=False, indent=2) + "\n")
+        return 0
+    if not items:
+        sys.stdout.write("隔离区是空的。执行过 apply 之后，被移走的文件会出现在这里，随时可以 restore。\n")
+        return 0
+    total = sum(item["bytes"] for item in items)
+    sys.stdout.write("隔离区：%s\n" % state.quarantine_root(state_dir))
+    sys.stdout.write("共 %d 份计划 / %d 件 / %s（仍占磁盘，确认后可手动删目录）。\n\n" % (len(items), sum(item["items"] for item in items), report.human_bytes(total)))
+    for item in items:
+        sys.stdout.write("- %s（%s，%d 件，%s）\n" % (item["id"], item["created"], item["items"], report.human_bytes(item["bytes"])))
+        sys.stdout.write('  恢复：steward restore "%s" --yes\n' % item["plan"])
+    return 0
+
+
+def _guide_text():
+    return """steward —— 跨 agent 的资料管家
+
+它解决什么：agent 用久了，工作区里、各家目录里会堆下临时文件、缓存、日志、
+过期会话、越来越大或空着的 AGENTS.md。你记不住它们，也不知道新会话会继承什么。
+
+三步用法：
+  1. 看      steward audit                  机器级盘点：所有 agent 的体积、注入口、凭据
+             steward scan --workspace .     只读扫描当前项目
+             steward scan --agent codex     只读扫描某个 agent 家目录
+  2. 定      steward plan --select 3,7-12   按编号起草计划（只是文件，不动任何东西）
+  3. 做      steward apply 计划.json --yes  移入隔离区；随时 steward restore 计划.json --yes
+
+想先看结论：steward report --open         生成一份自包含的 HTML 报告，浏览器直接打开
+
+隔离区是什么：被"清掉"的文件不会删除，原样放在 ~/.steward/quarantine/<计划号>/，
+每份带 manifest（原路径、大小、SHA1）。确认没问题后可以恢复，也可以过几天手动删目录。
+
+能做什么：带证据的裁定（可清/保留/未知）、按簇的计划、可逆的隔离区、周报、
+会话结束自动登记、把任务沉淀成 Obsidian 笔记、机器级可视化报告。
+
+不能做什么：不会自动删文件；不会改记忆/指令文件的内容；不会读凭据内容；
+不会拦在 agent 的 LLM 请求链路上（只能管输入文件、查回执）。
+
+装 hook / skill：steward init --dsh --claude --skill
+"""
+
+
+def _cmd_guide(args):
+    sys.stdout.write(_guide_text())
+    return 0
+
+
 def _cmd_init(args):
     home = os.path.expanduser("~")
     found = install.detect(home)
@@ -498,9 +672,10 @@ def main(argv=None):
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.command is None:
-        parser.print_usage(sys.stderr)
-        sys.stderr.write("错误：缺少子命令（可用：scan、audit、weekly、plan、apply、restore、sediment、autoregister、register、init）\n")
-        return 1
+        sys.stdout.write(_guide_text())
+        return 0
+    if args.command == "guide":
+        return _cmd_guide(args)
     if args.command == "scan":
         return _cmd_scan(args)
     if args.command == "plan":
@@ -521,5 +696,9 @@ def main(argv=None):
         return _cmd_sediment(args)
     if args.command == "audit":
         return _cmd_audit(args)
+    if args.command == "report":
+        return _cmd_report(args)
+    if args.command == "quarantine":
+        return _cmd_quarantine(args)
     parser.error("未知子命令：%s" % args.command)
     return 1

@@ -59,10 +59,10 @@ class GuardTest(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("没有这个会话", err)
 
-    def test_missing_subcommand(self):
-        code, _out, err = self._code([])
-        self.assertEqual(code, 1)
-        self.assertIn("缺少子命令", err)
+    def test_missing_subcommand_prints_guide(self):
+        code, out, err = self._code([])
+        self.assertEqual(code, 0)
+        self.assertIn("三步用法", out)
 
     def test_bad_directory(self):
         code, _out, err = self._code(["scan", "--workspace", "Z:/definitely/not/here"])

@@ -37,10 +37,12 @@ deleting it.
 
 ```bash
 pip install .            # or: pipx install .
+steward                 # 30-second tour: what it does, what it does not
 steward scan --workspace .          # read-only report
 steward plan --select 3,7-12        # build a cleanup plan
 steward apply <plan-path> --yes     # move to quarantine (not delete)
 steward restore <plan-path> --yes   # put everything back
+steward report --open               # visual dashboard in your browser
 ```
 
 Or run it straight from a source checkout:
@@ -69,7 +71,15 @@ when to scan, proposes a plan, and waits for your yes before `apply`.
 | `steward register --session ID` | Record one session's touched files (used by hooks) |
 | `steward sediment --select 3,7 --note "why it is worth keeping"` | Commit a completed task to an Obsidian vault |
 | `steward audit` | Machine-wide scan across agent homes and projects |
+| `steward report --open` | Self-contained HTML dashboard: volumes, entry points, quarantine, next steps |
+| `steward quarantine` | What is sitting in quarantine and the exact restore command for each plan |
+| `steward` / `steward guide` | One-minute tour of what the tool does and where its limits are |
 | `steward init --dsh --claude --skill` | Install the DSH plugin, Claude Code hook, and the agent skill |
+
+`report` writes `~/.steward/reports/report-<timestamp>.html`: one file, no network,
+no JavaScript. It shows what is taking space, what a new session would inherit, what is
+in quarantine (and still occupies disk), and the next three things worth doing. The same
+view is available read-only as `steward quarantine --json` and `steward report --json`.
 
 Every command accepts `--state-dir` (default `~/.steward`; it falls back to the
 system temp directory when the home directory is not writable).
