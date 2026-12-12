@@ -3,6 +3,7 @@
 import json
 import os
 import unittest
+from unittest import mock
 
 from helpers import TempDir, capture, write_file
 from steward import cli, html_report, scan, state
@@ -99,6 +100,17 @@ class ReportCliTest(unittest.TestCase):
             self.assertIn("报告：", out.getvalue())
             files = [name for name in os.listdir(out_dir) if name.endswith(".html")]
             self.assertEqual(len(files), 1)
+
+    def test_home_directory_not_scanned_as_workspace(self):
+        with TempDir() as root:
+            state_dir = os.path.join(root, "state")
+            with mock.patch.object(cli.os.path, "expanduser", lambda path: root):
+                with mock.patch.object(cli.os, "getcwd", lambda: root):
+                    with capture() as (out, err):
+                        code = cli.main(["report", "--agent", "copilot", "--json", "--state-dir", state_dir])
+            self.assertEqual(code, 0)
+            self.assertIn("用户主目录", err.getvalue())
+            self.assertEqual(json.loads(out.getvalue())["workspaces"], [])
 
     def test_cli_guide_exit_zero(self):
         with capture() as (out, err):

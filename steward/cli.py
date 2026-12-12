@@ -493,11 +493,15 @@ def _cmd_report(args):
     workspaces = []
     if not args.no_workspace:
         workspace = args.workspace or os.getcwd()
-        try:
-            results.append(scan.scan_workspace(workspace))
-            workspaces.append(workspace)
-        except (scan.ScanError, session.SessionError, OSError) as error:
-            errors.append("%s：%s" % (workspace, error))
+        home = os.path.abspath(os.path.expanduser("~"))
+        if os.path.normcase(os.path.abspath(workspace)) == os.path.normcase(home):
+            sys.stderr.write("提示：当前目录是用户主目录，不当作工作区扫；要扫项目请用 --workspace 指定。\n")
+        else:
+            try:
+                results.append(scan.scan_workspace(workspace))
+                workspaces.append(workspace)
+            except (scan.ScanError, session.SessionError, OSError) as error:
+                errors.append("%s：%s" % (workspace, error))
 
     for message in errors:
         sys.stderr.write("跳过：%s\n" % message)

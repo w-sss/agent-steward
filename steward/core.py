@@ -43,7 +43,7 @@ AGENT_RUNTIME_DIRS = frozenset(
     ("node_modules", "electron", "bin", "vendor", "runtimes", "runtime", "dsh-runtimes",
      "plugins", "dist", "build", "obj", "target", "packages", ".sandbox-bin")
 )
-ALWAYS_SKIP_DIRS = frozenset((".git", "__pycache__"))
+ALWAYS_SKIP_DIRS = frozenset((".git", "__pycache__", ".steward"))
 
 # 适配器声明的注入口：这些位置的次级文件标"可能"。
 INJECTION_DIRS = (("docs", "agents"), (".cursor", "rules"), ("rules",))
