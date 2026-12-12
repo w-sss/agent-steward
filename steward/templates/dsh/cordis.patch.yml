@@ -1,0 +1,8 @@
+- insert:
+    - id: steward-autoregister
+      name: '@local/steward-autoregister'
+      config:
+        projectDir: ''
+        python: 'python'
+        windowSeconds: 7200
+        debounceSeconds: 20

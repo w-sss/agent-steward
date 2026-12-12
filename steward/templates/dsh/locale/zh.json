@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Steward 会话登记",
+    "description": "每轮结束后把本会话碰过的文件登记进 steward 的扫描历史，让周报统计到真实会话。",
+    "detail": "docs/DETAIL.md"
+  }
+}

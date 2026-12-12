@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Steward autoregister",
+    "description": "After each turn, registers the files this session touched into steward's scan history, so the weekly report covers real sessions.",
+    "detail": "docs/DETAIL.md"
+  }
+}
