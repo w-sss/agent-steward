@@ -4,7 +4,7 @@ from setuptools import find_packages, setup
 
 setup(
     name="agent-steward",
-    version="0.5.1",
+    version="0.6.0",
     description="跨 agent 资料管家：扫描工作区与各 agent 家目录的产物，带证据裁定、隔离可还原、周报与沉淀",
     long_description=open("README.md", "r", encoding="utf-8").read(),
     long_description_content_type="text/markdown",

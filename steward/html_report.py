@@ -46,7 +46,7 @@ def _dir_stats(path):
 
 def collect(results, state_dir, skipped=None, workspaces=None, days=7, now=None, scope_label=""):
     """把扫描结果、计划和隔离区合成一份渲染模型。"""
-    from . import audit
+    from . import audit, bundles
 
     summary = audit.summarize(results, skipped=skipped)
     plans = _plans(state_dir)
@@ -102,12 +102,15 @@ def collect(results, state_dir, skipped=None, workspaces=None, days=7, now=None,
 
     history = _history_points(state_dir, days, now)
     totals = summary["totals"]
+    collections = bundles.build(results)
     model = {
         "generated": time.strftime("%Y-%m-%d %H:%M", time.localtime(now or time.time())),
         "version": __version__,
         "scope_label": scope_label,
         "workspaces": list(workspaces or []),
         "rows": summary["rows"],
+        "collections": collections,
+        "collection_groups": bundles.by_agent(collections),
         "totals": totals,
         "injection": summary["injection"],
         "hazards": summary["hazards"],
@@ -258,6 +261,83 @@ ul{margin:8px 0;padding-left:20px}li{margin:4px 0}
             )
         )
     parts.append("</table>")
+
+    parts.append("<h2>合集：先看这一层</h2>")
+    parts.append(
+        '<div class="note">合集 = 同一 agent 下、同一个一级目录（或根目录）的一组产物。'
+        "安全裁定不变，这里回答“这是什么、该不该看”。文件明细默认折叠。</div>"
+    )
+    groups = model.get("collection_groups") or []
+    if not groups:
+        parts.append('<div class="note">这次没有产物。</div>')
+    for group in groups:
+        parts.append(
+            "<details open><summary style='cursor:pointer;margin:12px 0 6px'><b>%s</b>"
+            " · %d 个合集 · %s · 可清 %s</summary>"
+            % (
+                _esc(group["agent"]),
+                len(group["collections"]),
+                report.human_bytes(group["bytes"]),
+                report.human_bytes(group["clearable_bytes"]),
+            )
+        )
+        parts.append(
+            "<table><tr><th>合集</th><th>用途</th><th>文件</th><th>体积</th>"
+            "<th>可清</th><th>最近</th><th>是什么</th></tr>"
+        )
+        for collection in group["collections"]:
+            samples = collection.get("samples") or []
+            what = "；".join(
+                "%s%s"
+                % (
+                    sample["name"],
+                    ("：" + sample["head"][:46]) if sample["head"] else "（%s）" % sample["type_label"],
+                )
+                for sample in samples
+            ) or "—"
+            parts.append(
+                "<tr><td><code>%s</code><br><span class='note'>%s</span></td>"
+                "<td>%s</td><td>%d</td><td>%s</td><td>%s</td><td>%s</td><td>%s</td></tr>"
+                % (
+                    _esc(collection["name"]),
+                    _esc(collection["path"]),
+                    _esc(collection["purpose"]),
+                    collection["files"],
+                    report.human_bytes(collection["bytes"]),
+                    report.human_bytes(collection["clearable_bytes"]),
+                    _esc(collection["newest_text"]),
+                    _esc(what),
+                )
+            )
+        parts.append("</table>")
+        for collection in group["collections"]:
+            files = collection.get("top_files") or []
+            if not files:
+                continue
+            parts.append(
+                "<details><summary style='cursor:pointer;color:var(--muted);font-size:13px'>"
+                "文件明细：%s（%d 件，按体积取前 %d）</summary>"
+                % (_esc(collection["name"]), collection["files"], len(files))
+            )
+            parts.append("<table><tr><th>文件</th><th>类型</th><th>大小</th><th>裁定</th><th>注入</th></tr>")
+            for item in files:
+                tone = "ok" if item["verdict"] == "可清" else ""
+                parts.append(
+                    "<tr><td><code>%s</code></td><td>%s</td><td>%s</td>"
+                    "<td class='%s'>%s</td><td>%s</td></tr>"
+                    % (
+                        _esc(item["name"]),
+                        _esc(item["type_label"]),
+                        report.human_bytes(item["size"]),
+                        tone,
+                        _esc(item["verdict"]),
+                        _esc(item["injection"]),
+                    )
+                )
+            parts.append("</table>")
+            parts.append("<div class='note'>只读复查：<code>%s</code></div>" % _esc(collection["action"]))
+            parts.append("</details>")
+        parts.append("</details>")
 
     if model["history"]:
         parts.append("<h2>最近 %d 天扫描体积</h2>" % 7)

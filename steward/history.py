@@ -101,3 +101,27 @@ def try_append(state_dir, result):
     except OSError as error:
         sys.stderr.write("提示：扫描历史没写进去（%s），不影响本次结果。\n" % error)
         return None
+
+
+def current_session(state_dir, cwd, days=30, now=None):
+    """从历史里找当前目录最近登记过的会话 id；找不到返回 None。"""
+    cwd_norm = os.path.normcase(os.path.abspath(cwd))
+    for record in reversed(within(load(state_dir), days, now=now)):
+        if record.get("scope") != "session":
+            continue
+        root = record.get("root") or ""
+        if root and os.path.normcase(os.path.abspath(root)) == cwd_norm:
+            return record.get("target")
+    return None
+
+
+def recent_sessions(state_dir, limit=5):
+    """最近的会话记录：[(session_id, root, ts)]，新的在前。"""
+    found = []
+    for record in reversed(load(state_dir)):
+        if record.get("scope") != "session":
+            continue
+        found.append((record.get("target"), record.get("root"), record.get("ts")))
+        if len(found) >= limit:
+            break
+    return found

@@ -505,14 +505,25 @@ def _cmd_report(args):
 
     if args.session:
         agent = (args.agents or ["dsh"])[0]
+        session_id = args.session
+        if session_id == "current":
+            session_id = history.current_session(state_dir, os.getcwd())
+            if not session_id:
+                sys.stderr.write(
+                    "错误：找不到当前目录最近的会话记录。先在新会话里说一句让 steward 登记，\n"
+                    "或从这些最近的会话里选一个：\n"
+                )
+                for found_id, root, stamp in history.recent_sessions(state_dir):
+                    sys.stderr.write("  %s  %s  %s\n" % (found_id, stamp, root))
+                return 1
         try:
-            result = scan.scan_session(agent, args.session)
+            result = scan.scan_session(agent, session_id)
         except (scan.ScanError, session.SessionError) as error:
             sys.stderr.write("错误：%s\n" % error)
             return 1
-        result.meta["agent"] = "会话 %s" % args.session
+        result.meta["agent"] = "会话 %s" % session_id
         results.append(result)
-        scope_label = "会话 %s（%s）" % (args.session, agent)
+        scope_label = "会话 %s（%s）" % (session_id, agent)
     elif args.agents:
         for name in args.agents:
             try:
@@ -531,7 +542,9 @@ def _cmd_report(args):
         scope_label = "agent：" + "、".join(args.agents) + (" + 当前目录" if workspaces else "")
     elif args.workspace:
         try:
-            results.append(scan.scan_workspace(args.workspace))
+            result = scan.scan_workspace(args.workspace)
+            result.meta["agent"] = "工作区"
+            results.append(result)
             workspaces.append(args.workspace)
         except (scan.ScanError, session.SessionError, OSError) as error:
             sys.stderr.write("错误：%s\n" % error)
