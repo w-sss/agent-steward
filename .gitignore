@@ -12,10 +12,9 @@ venv/
 scan.json
 *.log
 
-# 开发过程文档（规格、ticket、蓝图、词汇表、README、agent 说明），不随包分发
+# 开发过程文档（规格、ticket、蓝图、词汇表、agent 说明），不随包分发
 /.scratch/
 /docs/
-/README.md
 /BLUEPRINT.md
 /GLOSSARY.md
 /AGENTS.md

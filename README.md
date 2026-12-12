@@ -1,0 +1,97 @@
+# steward
+
+**English** | [简体中文](README.zh-CN.md)
+
+A cross-agent steward for the files your AI coding agents leave behind.
+
+Your agents leave a trail: session transcripts, plugin caches, log files, throwaway
+scripts, and the `AGENTS.md` / `CLAUDE.md` files that every new session silently
+inherits. It grows every day. Nobody opens all those folders to see what is there,
+and deleting by hand is scary enough that it usually doesn't happen.
+
+`steward` looks for you. It scans a workspace, an agent home directory, or a single
+session; gives every artifact a verdict backed by evidence; lets you decide one
+cluster at a time; and moves what you drop into a quarantine area instead of
+deleting it.
+
+## What it does
+
+- **Scans** a project, an agent home (`~/.dsh`, `~/.codex`, `~/.claude`, ...), or one
+  session's touched files.
+- **Judges every file** with a three-state verdict — `clearable`, `protected`,
+  `unknown` — and never guesses: `unknown` stays put.
+- **Groups findings into clusters** (a cache directory, a set of old logs, a pile of
+  duplicate downloads) so you make one decision per cluster, not per file.
+- **Plans, applies, restores**: a plan is a read-only manifest; `apply` moves files
+  into quarantine; `restore` puts them back. There is no delete command.
+- **Weekly digest**: what changed, what is still waiting, which cleanup is worth
+  doing first (`steward weekly`, `--live` to rescan first).
+- **Auto-registers session artifacts**: a DSH plugin and a Claude Code `SessionEnd`
+  hook record what each session read and wrote, with no prompts.
+- **Sediments knowledge**: commit a completed task to an Obsidian vault, with
+  source-of-truth vs residue decided before anything is moved.
+- **Machine-wide audit**: one scan across every agent home and project you point it
+  at, with clearable space ranked across all of them.
+
+## Quick start
+
+```bash
+pip install .            # or: pipx install .
+steward scan --workspace .          # read-only report
+steward plan --select 3,7-12        # build a cleanup plan
+steward apply <plan-path> --yes     # move to quarantine (not delete)
+steward restore <plan-path> --yes   # put everything back
+```
+
+Or run it straight from a source checkout:
+
+```bash
+python -m steward scan --workspace .
+```
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `steward scan --workspace PATH` | Scan a project directory (default: current directory) |
+| `steward scan --agent NAME` | Scan an agent home directory |
+| `steward scan --session ID` | Scan the files one session touched |
+| `steward plan --select 3,7-12` | Read-only cleanup plan for the numbers from a scan |
+| `steward apply PLAN --yes` | Move the plan's files into quarantine |
+| `steward restore PLAN --yes` | Restore a plan's files from quarantine |
+| `steward weekly [--live]` | Digest of scan history over the last 7 days |
+| `steward register --session ID` | Record one session's touched files (used by hooks) |
+| `steward sediment --title T --tag K` | Commit a completed task to an Obsidian vault |
+| `steward audit` | Machine-wide scan across agent homes and projects |
+| `steward init --dsh --claude` | Install the DSH plugin and Claude Code hook |
+
+Every command accepts `--state-dir` (default `~/.steward`; it falls back to the
+system temp directory when the home directory is not writable).
+
+## Safety model
+
+- **Nothing is deleted.** `apply` moves files into `~/.steward/quarantine` and writes
+  a manifest that `restore` uses.
+- **`unknown` is a resting state.** A file needs at least two independent pieces of
+  evidence before it can be marked clearable.
+- **Protected classes are never clearable**: credentials (contents are never read),
+  memory, instruction files, session transcripts, git-tracked files, and anything
+  modified in the last 7 days.
+- **One decision surface per cluster**, with the evidence printed next to it.
+
+## Supported agents
+
+`codex`, `claude`, `dsh`, `copilot`, `cursor`, `gemini`, `aider`, `continue`,
+`qoder`, `lingma`, `cc-switch`, `zcode`, `windsurf`. Unknown directories are
+reported, not guessed at.
+
+## Requirements
+
+- Python 3.8+
+- No third-party dependencies.
+- DSH session decoding needs `zstd`; steward uses `libzstd`, a system `zstd` binary,
+  the .NET client copy, or `pip install zstandard`, whichever it finds first.
+
+## License
+
+Not specified yet.
