@@ -81,6 +81,12 @@ no JavaScript. It shows what is taking space, what a new session would inherit, 
 in quarantine (and still occupies disk), and the next three things worth doing. The same
 view is available read-only as `steward quarantine --json` and `steward report --json`.
 
+Its scope is something you choose: `--workspace <dir>` looks at one project only,
+`--agent <name>` (repeatable) looks at that agent's home plus the current directory,
+and `--session <id>` looks only at the files one conversation touched. With no flag it
+scans every agent home plus the current directory; when the current directory is your
+home directory it is left out.
+
 Every command accepts `--state-dir` (default `~/.steward`; it falls back to the
 system temp directory when the home directory is not writable).
 

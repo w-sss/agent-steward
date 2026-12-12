@@ -55,7 +55,12 @@ python -m steward scan --workspace .
 | `steward register --session ID` | 登记一次会话碰过的文件（钩子调用） |
 | `steward sediment --select 3,7 --note "为什么值得留"` | 把完成的任务沉淀进 Obsidian 笔记库 |
 | `steward audit` | 机器级盘点：所有 agent 家目录与项目 |
+| `steward report --open` | 生成自包含 HTML 报告：体积、注入口、隔离区、下一步 |
+| `steward quarantine` | 隔离区里有什么，以及每个计划对应的还原命令 |
+| `steward` / `steward guide` | 一分钟导览：它做什么、边界在哪 |
 | `steward init --dsh --claude --skill` | 安装 DSH 插件、Claude Code 钩子与 agent skill |
+
+`report` 的范围由你选：`--workspace <目录>` 只看一个项目，`--agent <名字>`（可重复）看该 agent 的家目录加当前目录，`--session <id>` 只看一次会话碰过的文件；都不给就扫所有 agent 家目录加当前目录，当前目录恰好是家目录时自动跳过。
 
 所有命令都接受 `--state-dir`（默认 `~/.steward`；家目录不可写时自动退到系统临时目录）。
 

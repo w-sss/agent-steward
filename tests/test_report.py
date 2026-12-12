@@ -87,14 +87,15 @@ class ReportCliTest(unittest.TestCase):
             out_dir = os.path.join(root, "out")
             with capture() as (out, err):
                 code = cli.main(
-                    ["report", "--workspace", project, "--agent", "copilot", "--out", out_dir, "--state-dir", state_dir, "--json"]
+                    ["report", "--workspace", project, "--out", out_dir, "--state-dir", state_dir, "--json"]
                 )
             self.assertEqual(code, 2)
             data = json.loads(out.getvalue())
             self.assertIn("rows", data)
+            self.assertEqual(data["scope_label"], "项目 " + project)
             with capture() as (out, err):
                 code = cli.main(
-                    ["report", "--workspace", project, "--agent", "copilot", "--out", out_dir, "--state-dir", state_dir]
+                    ["report", "--workspace", project, "--out", out_dir, "--state-dir", state_dir]
                 )
             self.assertEqual(code, 2)
             self.assertIn("报告：", out.getvalue())
@@ -111,6 +112,28 @@ class ReportCliTest(unittest.TestCase):
             self.assertEqual(code, 0)
             self.assertIn("用户主目录", err.getvalue())
             self.assertEqual(json.loads(out.getvalue())["workspaces"], [])
+
+    def test_scope_session(self):
+        with TempDir() as root:
+            project = os.path.join(root, "proj")
+            write_file(project, "a.py", content=b"x")
+            state_dir = os.path.join(root, "state")
+            fake = scan.scan_workspace(project)
+            fake.scope = "session"
+            fake.meta["session"] = "s-1"
+            with mock.patch.object(cli.scan, "scan_session", return_value=fake):
+                with capture() as (out, err):
+                    code = cli.main(["report", "--session", "s-1", "--json", "--state-dir", state_dir])
+            self.assertEqual(code, 0)
+            data = json.loads(out.getvalue())
+            self.assertEqual(data["scope_label"], "会话 s-1（dsh）")
+            self.assertEqual(data["rows"][0]["agent"], "会话 s-1")
+
+    def test_scope_guard_rejects_mixed(self):
+        with capture() as (out, err):
+            code = cli.main(["report", "--workspace", ".", "--agent", "codex", "--state-dir", os.path.join(os.getcwd(), "x")])
+        self.assertEqual(code, 1)
+        self.assertIn("三选一", err.getvalue())
 
     def test_cli_guide_exit_zero(self):
         with capture() as (out, err):

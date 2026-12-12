@@ -44,7 +44,7 @@ def _dir_stats(path):
     return files, size
 
 
-def collect(results, state_dir, skipped=None, workspaces=None, days=7, now=None):
+def collect(results, state_dir, skipped=None, workspaces=None, days=7, now=None, scope_label=""):
     """把扫描结果、计划和隔离区合成一份渲染模型。"""
     from . import audit
 
@@ -105,6 +105,7 @@ def collect(results, state_dir, skipped=None, workspaces=None, days=7, now=None)
     model = {
         "generated": time.strftime("%Y-%m-%d %H:%M", time.localtime(now or time.time())),
         "version": __version__,
+        "scope_label": scope_label,
         "workspaces": list(workspaces or []),
         "rows": summary["rows"],
         "totals": totals,
@@ -219,6 +220,8 @@ ul{margin:8px 0;padding-left:20px}li{margin:4px 0}
 
     parts.append("<h1>steward 报告</h1>")
     scope = []
+    if model.get("scope_label"):
+        scope.append("范围：" + _esc(model["scope_label"]))
     if model["workspaces"]:
         scope.append("工作区：" + "、".join(_esc(item) for item in model["workspaces"]))
     scope.append("agent 家目录：%d 个" % len(model["rows"]))

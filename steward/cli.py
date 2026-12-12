@@ -115,6 +115,7 @@ def build_parser():
     report_cmd.add_argument("--workspace", default=None, help="工作区，默认当前目录")
     report_cmd.add_argument("--no-workspace", action="store_true", help="只扫 agent 家目录，不扫工作区")
     report_cmd.add_argument("--agent", action="append", dest="agents", default=None, help="只看某个 agent，可重复")
+    report_cmd.add_argument("--session", default=None, help="只看某次会话碰过的项目文件")
     report_cmd.add_argument("--out", default=None, help="报告输出目录，默认 <状态目录>/reports")
     report_cmd.add_argument("--days", type=int, default=7, help="趋势窗口天数，默认 7")
     report_cmd.add_argument("--open", action="store_true", dest="open_after", help="生成后用默认浏览器打开")
@@ -470,38 +471,88 @@ def _open_path(path):
         sys.stderr.write("提示：没打开浏览器，报告在 %s\n" % path)
 
 
+def _scan_cwd_workspace(args, results, workspaces, errors):
+    """没显式指定范围时，顺带扫当前目录；主目录不当作工作区。"""
+    if args.no_workspace:
+        return
+    workspace = os.getcwd()
+    home = os.path.abspath(os.path.expanduser("~"))
+    if os.path.normcase(os.path.abspath(workspace)) == os.path.normcase(home):
+        sys.stderr.write(
+            "提示：当前目录是用户主目录，不当作工作区扫；要扫项目请用 --workspace 指定。\n"
+        )
+        return
+    try:
+        results.append(scan.scan_workspace(workspace))
+        workspaces.append(workspace)
+    except (scan.ScanError, session.SessionError, OSError) as error:
+        errors.append("%s：%s" % (workspace, error))
+
+
 def _cmd_report(args):
     state_dir = _state_dir(args)
-    targets = args.agents if args.agents else sorted(scan.AGENT_HOMES)
+    if args.workspace and (args.agents or args.session):
+        sys.stderr.write("错误：--workspace 不能和 --agent / --session 一起用；三选一。\n")
+        return 1
+    if args.session and args.agents and len(args.agents) > 1:
+        sys.stderr.write("错误：--session 只能配一个 --agent。\n")
+        return 1
+
     results = []
     skipped = []
     errors = []
-    for name in targets:
-        try:
-            home = scan.agent_home(name)
-        except scan.ScanError as error:
-            errors.append(str(error))
-            continue
-        if not os.path.isdir(home):
-            skipped.append(name)
-            continue
-        try:
-            results.append(scan.scan_agent(name))
-        except (scan.ScanError, session.SessionError) as error:
-            errors.append("%s：%s" % (name, error))
-
     workspaces = []
-    if not args.no_workspace:
-        workspace = args.workspace or os.getcwd()
-        home = os.path.abspath(os.path.expanduser("~"))
-        if os.path.normcase(os.path.abspath(workspace)) == os.path.normcase(home):
-            sys.stderr.write("提示：当前目录是用户主目录，不当作工作区扫；要扫项目请用 --workspace 指定。\n")
-        else:
+
+    if args.session:
+        agent = (args.agents or ["dsh"])[0]
+        try:
+            result = scan.scan_session(agent, args.session)
+        except (scan.ScanError, session.SessionError) as error:
+            sys.stderr.write("错误：%s\n" % error)
+            return 1
+        result.meta["agent"] = "会话 %s" % args.session
+        results.append(result)
+        scope_label = "会话 %s（%s）" % (args.session, agent)
+    elif args.agents:
+        for name in args.agents:
             try:
-                results.append(scan.scan_workspace(workspace))
-                workspaces.append(workspace)
-            except (scan.ScanError, session.SessionError, OSError) as error:
-                errors.append("%s：%s" % (workspace, error))
+                home = scan.agent_home(name)
+            except scan.ScanError as error:
+                errors.append(str(error))
+                continue
+            if not os.path.isdir(home):
+                skipped.append(name)
+                continue
+            try:
+                results.append(scan.scan_agent(name))
+            except (scan.ScanError, session.SessionError) as error:
+                errors.append("%s：%s" % (name, error))
+        _scan_cwd_workspace(args, results, workspaces, errors)
+        scope_label = "agent：" + "、".join(args.agents) + (" + 当前目录" if workspaces else "")
+    elif args.workspace:
+        try:
+            results.append(scan.scan_workspace(args.workspace))
+            workspaces.append(args.workspace)
+        except (scan.ScanError, session.SessionError, OSError) as error:
+            sys.stderr.write("错误：%s\n" % error)
+            return 1
+        scope_label = "项目 %s" % args.workspace
+    else:
+        for name in sorted(scan.AGENT_HOMES):
+            try:
+                home = scan.agent_home(name)
+            except scan.ScanError as error:
+                errors.append(str(error))
+                continue
+            if not os.path.isdir(home):
+                skipped.append(name)
+                continue
+            try:
+                results.append(scan.scan_agent(name))
+            except (scan.ScanError, session.SessionError) as error:
+                errors.append("%s：%s" % (name, error))
+        _scan_cwd_workspace(args, results, workspaces, errors)
+        scope_label = "全部 agent" + (" + 当前目录" if workspaces else "")
 
     for message in errors:
         sys.stderr.write("跳过：%s\n" % message)
@@ -512,6 +563,7 @@ def _cmd_report(args):
         skipped=skipped,
         workspaces=workspaces,
         days=max(1, args.days),
+        scope_label=scope_label,
     )
     if args.as_json:
         sys.stdout.write(json.dumps(model, ensure_ascii=False, indent=2) + "\n")
@@ -533,8 +585,6 @@ def _cmd_report(args):
     if args.open_after:
         _open_path(path)
     return 2 if any(model["hazards"].values()) else 0
-
-
 def _quarantine_items(state_dir):
     items = []
     for plan in html_report._plans(state_dir):
