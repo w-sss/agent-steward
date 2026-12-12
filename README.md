@@ -94,4 +94,4 @@ reported, not guessed at.
 
 ## License
 
-Not specified yet.
+MIT. See [LICENSE](LICENSE).

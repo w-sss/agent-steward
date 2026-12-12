@@ -72,4 +72,4 @@ python -m steward scan --workspace .
 
 ## 许可证
 
-尚未指定。
+MIT，见 [LICENSE](LICENSE)。

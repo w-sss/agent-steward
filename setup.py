@@ -10,10 +10,12 @@ setup(
     long_description_content_type="text/markdown",
     packages=find_packages(include=["steward", "steward.*"]),
     package_data={"steward": ["templates/dsh/*", "templates/dsh/locale/*", "templates/dsh/docs/*"]},
-    python_requires=">=3.6",
+    python_requires=">=3.8",
+    license="MIT",
     entry_points={"console_scripts": ["steward=steward.cli:main"]},
     classifiers=[
         "Environment :: Console",
+        "License :: OSI Approved :: MIT License",
         "Operating System :: Microsoft :: Windows",
         "Operating System :: POSIX",
         "Programming Language :: Python :: 3",
