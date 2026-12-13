@@ -21,6 +21,7 @@ from . import (
     session,
     state,
     weekly,
+    ui,
 )
 
 
@@ -124,6 +125,10 @@ def build_parser():
 
     quarantine_cmd = allow_state_after(sub.add_parser("quarantine", help="看隔离区：有哪些、怎么恢复"))
     quarantine_cmd.add_argument("--json", action="store_true", dest="as_json", help="输出 JSON")
+
+    ui_cmd = allow_state_after(sub.add_parser("ui", help="启动本机交互页面"))
+    ui_cmd.add_argument("--workspace", default=None, help="初始工作区，默认当前目录")
+    ui_cmd.add_argument("--no-open", action="store_true", help="启动后不自动打开浏览器")
 
     sub.add_parser("guide", help="一分钟看懂 steward 能做什么")
     return parser
@@ -606,17 +611,25 @@ def _cmd_report(args):
 def _quarantine_items(state_dir):
     items = []
     for plan in html_report._plans(state_dir):
-        if plan.get("status") != "applied":
+        if plan.get("status") not in ("applied", "partially_deleted", "deleting"):
             continue
         folder = os.path.join(state.quarantine_root(state_dir), plan.get("id", ""))
         if not os.path.isdir(folder):
             continue
-        files, size = html_report._dir_stats(folder)
+        active = [
+            item
+            for item in plan.get("items") or []
+            if not item.get("deleted_at") and os.path.isfile(item.get("dest", ""))
+        ]
+        if not active:
+            continue
+        files = len(active)
+        size = sum(os.path.getsize(item["dest"]) for item in active if os.path.isfile(item["dest"]))
         items.append(
             {
                 "id": plan.get("id"),
                 "created": plan.get("created", ""),
-                "items": len(plan.get("items") or []),
+                "items": files,
                 "bytes": size,
                 "files_on_disk": files,
                 "plan": os.path.join(state.plans_dir(state_dir), "%s.json" % plan.get("id")),
@@ -636,10 +649,11 @@ def _cmd_quarantine(args):
         return 0
     total = sum(item["bytes"] for item in items)
     sys.stdout.write("隔离区：%s\n" % state.quarantine_root(state_dir))
-    sys.stdout.write("共 %d 份计划 / %d 件 / %s（仍占磁盘，确认后可手动删目录）。\n\n" % (len(items), sum(item["items"] for item in items), report.human_bytes(total)))
+    sys.stdout.write("共 %d 份计划 / %d 件 / %s（仍占磁盘）。\n\n" % (len(items), sum(item["items"] for item in items), report.human_bytes(total)))
     for item in items:
         sys.stdout.write("- %s（%s，%d 件，%s）\n" % (item["id"], item["created"], item["items"], report.human_bytes(item["bytes"])))
         sys.stdout.write('  恢复：steward restore "%s" --yes\n' % item["plan"])
+    sys.stdout.write("在交互页面中可逐计划确认永久删除：steward ui\n")
     return 0
 
 
@@ -657,14 +671,16 @@ def _guide_text():
   3. 做      steward apply 计划.json --yes  移入隔离区；随时 steward restore 计划.json --yes
 
 想先看结论：steward report --open         生成一份自包含的 HTML 报告，浏览器直接打开
+想在页面里操作：steward ui --workspace . 按簇检查、预览计划、隔离与还原
 
-隔离区是什么：被"清掉"的文件不会删除，原样放在 ~/.steward/quarantine/<计划号>/，
-每份带 manifest（原路径、大小、SHA1）。确认没问题后可以恢复，也可以过几天手动删目录。
+隔离区是什么：被"清掉"的文件先原样放在 ~/.steward/quarantine/<计划号>/，
+每份带 manifest（原路径、大小、SHA1）。可随时恢复；也可在 steward ui 中检查一个计划、
+输入计划编号并确认永久删除。计划和 manifest 会保留作为收据；删除后的副本无法恢复。
 
 能做什么：带证据的裁定（可清/保留/未知）、按簇的计划、可逆的隔离区、周报、
 会话结束自动登记、把任务沉淀成 Obsidian 笔记、机器级可视化报告。
 
-不能做什么：不会自动删文件；不会改记忆/指令文件的内容；不会读凭据内容；
+不能做什么：不会自动删文件；不会改记忆/指令文件的内容；不会展示凭据内容；
 不会拦在 agent 的 LLM 请求链路上（只能管输入文件、查回执）。
 
 装 hook / skill：steward init --dsh --claude --skill
@@ -772,5 +788,7 @@ def main(argv=None):
         return _cmd_report(args)
     if args.command == "quarantine":
         return _cmd_quarantine(args)
+    if args.command == "ui":
+        return ui.run(args.workspace, _state_dir(args), open_browser=not args.no_open)
     parser.error("未知子命令：%s" % args.command)
     return 1

@@ -51,11 +51,18 @@ def collect(results, state_dir, skipped=None, workspaces=None, days=7, now=None,
     summary = audit.summarize(results, skipped=skipped)
     plans = _plans(state_dir)
 
-    applied = [plan for plan in plans if plan.get("status") == "applied"]
-    moved_items = sum(len(plan.get("items") or []) for plan in applied)
-    moved_bytes = sum(
-        item.get("size", 0) for plan in applied for item in (plan.get("items") or [])
-    )
+    applied = [plan for plan in plans if plan.get("status") in ("applied", "partially_deleted", "deleting")]
+    moved_items = 0
+    moved_bytes = 0
+    for plan in applied:
+        for item in plan.get("items") or []:
+            if item.get("deleted_at") or not os.path.isfile(item.get("dest", "")):
+                continue
+            moved_items += 1
+            try:
+                moved_bytes += os.path.getsize(item["dest"])
+            except OSError:
+                continue
     pending = [plan for plan in plans if plan.get("status") == "planned"]
 
     quarantine_root = state.quarantine_root(state_dir)
@@ -64,14 +71,21 @@ def collect(results, state_dir, skipped=None, workspaces=None, days=7, now=None,
         folder = os.path.join(quarantine_root, plan.get("id", ""))
         if not os.path.isdir(folder):
             continue
-        files, size = _dir_stats(folder)
+        active = [
+            item
+            for item in plan.get("items") or []
+            if not item.get("deleted_at") and os.path.isfile(item.get("dest", ""))
+        ]
+        if not active:
+            continue
+        size = sum(os.path.getsize(item["dest"]) for item in active if os.path.isfile(item["dest"]))
         quarantine.append(
             {
                 "id": plan.get("id"),
                 "created": plan.get("created", ""),
-                "items": len(plan.get("items") or []),
+                "items": len(active),
                 "bytes": size,
-                "files_on_disk": files,
+                "files_on_disk": len(active),
                 "restore": 'steward restore "%s" --yes'
                 % os.path.join(state.plans_dir(state_dir), "%s.json" % plan.get("id")),
             }
@@ -162,7 +176,7 @@ def _next_steps(summary, quarantine_bytes, pending):
         )
     if quarantine_bytes:
         steps.append(
-            "隔离区里有 %s：确认没问题就恢复某一份，或过几天手动删掉隔离目录。"
+            "隔离区里有 %s：可还原某一份，或在 steward ui 中逐计划确认永久删除。"
             % report.human_bytes(quarantine_bytes)
         )
     if pending:
@@ -421,8 +435,8 @@ ul{margin:8px 0;padding-left:20px}li{margin:4px 0}
 
     parts.append("<h2>隔离区是什么</h2>")
     parts.append(
-        '<div class="note">清理不是删除：被移走的文件原样放在 <code>~/.steward/quarantine/&lt;计划号&gt;/</code>，'
-        "每份带 manifest（原路径、大小、SHA1）。确认没问题后可以恢复，也可以过几天手动删掉这个目录。</div>"
+        '<div class="note">apply 会把文件移入 <code>~/.steward/quarantine/&lt;计划号&gt;/</code>，'
+        "并保留 manifest（原路径、大小、SHA1）。之后可还原；也可在 steward ui 中逐计划检查并确认永久删除，计划和 manifest 会保留为收据。</div>"
     )
     if model["quarantine"]:
         parts.append("<table><tr><th>计划</th><th>时间</th><th>件数</th><th>仍在盘上</th><th>恢复命令</th></tr>")
@@ -455,7 +469,7 @@ ul{margin:8px 0;padding-left:20px}li{margin:4px 0}
     parts.append(
         """<div class="grid">
 <div class="kpi"><b>能</b><span>扫描工作区、agent 家目录、单次会话碰过的文件；给每份产物带证据的裁定（可清/保留/未知）；按簇给清理计划；移入隔离区后可恢复；周报、会话结束自动登记、沉淀成笔记。</span></div>
-<div class="kpi"><b>不能</b><span>不会自动删文件（只能移入隔离区）；不会改记忆或指令文件的内容；不会读取凭据内容；不会拦在 agent 的 LLM 请求链路上（只能管输入文件、查回执）。</span></div>
+<div class="kpi"><b>不能</b><span>不会自动删文件；隔离区的永久删除必须由人逐计划确认；不会改记忆或指令文件的内容；不会向页面展示凭据内容；不会拦在 agent 的 LLM 请求链路上（只能管输入文件、查回执）。</span></div>
 </div>"""
     )
 

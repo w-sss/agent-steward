@@ -9,7 +9,7 @@ setup(
     long_description=open("README.md", "r", encoding="utf-8").read(),
     long_description_content_type="text/markdown",
     packages=find_packages(include=["steward", "steward.*"]),
-    package_data={"steward": ["templates/dsh/*", "templates/dsh/locale/*", "templates/dsh/docs/*", "templates/skill/*"]},
+    package_data={"steward": ["templates/dsh/*", "templates/dsh/locale/*", "templates/dsh/docs/*", "templates/skill/*", "templates/ui/*"]},
     python_requires=">=3.8",
     license="MIT",
     entry_points={"console_scripts": ["steward=steward.cli:main"]},

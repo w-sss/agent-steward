@@ -9,14 +9,14 @@ from helpers import TempDir, capture, write_file
 from steward import cli, html_report, scan, state
 
 
-def _write_plan(state_dir, plan_id, status="applied", item_path=None, size=100):
+def _write_plan(state_dir, plan_id, status="applied", item_path=None, size=100, dest="whatever"):
     folder = os.path.join(state_dir, "plans")
     os.makedirs(folder, exist_ok=True)
     plan = {
         "id": plan_id,
         "created": "2026-12-12T22:10:00",
         "status": status,
-        "items": [{"index": 1, "path": item_path, "size": size, "dest": "whatever"}],
+        "items": [{"index": 1, "path": item_path, "size": size, "dest": dest}],
     }
     with open(os.path.join(folder, plan_id + ".json"), "w", encoding="utf-8") as handle:
         json.dump(plan, handle, ensure_ascii=False)
@@ -30,11 +30,17 @@ class ReportModelTest(unittest.TestCase):
             write_file(project, "AGENTS.md", content=b"")
             write_file(project, "docs/a.md", content=b"# a\n" * 50)
             state_dir = os.path.join(root, "state")
-            _write_plan(state_dir, "20261212-221000-aaaa", item_path=os.path.join(project, "old.tmp"))
             quarantine = os.path.join(state.quarantine_root(state_dir), "20261212-221000-aaaa")
-            os.makedirs(os.path.join(quarantine, "old.tmp"))
-            with open(os.path.join(quarantine, "old.tmp", "manifest.json"), "w", encoding="utf-8") as handle:
-                json.dump({"sha1": "x"}, handle)
+            os.makedirs(quarantine)
+            dest = os.path.join(quarantine, "001_old.tmp")
+            write_file(root, os.path.relpath(dest, root), content=b"x" * 100)
+            _write_plan(
+                state_dir,
+                "20261212-221000-aaaa",
+                item_path=os.path.join(project, "old.tmp"),
+                size=100,
+                dest=dest,
+            )
 
             result = scan.scan_workspace(project)
             model = html_report.collect([result], state_dir, workspaces=[project])
@@ -148,11 +154,12 @@ class QuarantineTest(unittest.TestCase):
     def test_list_and_json(self):
         with TempDir() as root:
             state_dir = os.path.join(root, "state")
-            _write_plan(state_dir, "p1", item_path="C:/x/a.tmp")
             folder = os.path.join(state.quarantine_root(state_dir), "p1")
-            os.makedirs(os.path.join(folder, "a.tmp"))
-            with open(os.path.join(folder, "a.tmp", "f"), "w", encoding="utf-8") as handle:
+            os.makedirs(folder)
+            dest = os.path.join(folder, "001_a.tmp")
+            with open(dest, "w", encoding="utf-8") as handle:
                 handle.write("x" * 20)
+            _write_plan(state_dir, "p1", item_path="C:/x/a.tmp", size=20, dest=dest)
 
             with capture() as (out, err):
                 self.assertEqual(cli.main(["quarantine", "--state-dir", state_dir]), 0)

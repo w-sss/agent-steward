@@ -23,7 +23,8 @@ deleting it.
 - **Groups findings into clusters** (a cache directory, a set of old logs, a pile of
   duplicate downloads) so you make one decision per cluster, not per file.
 - **Plans, applies, restores**: a plan is a read-only manifest; `apply` moves files
-  into quarantine; `restore` puts them back. There is no delete command.
+  into quarantine; `restore` puts them back. The local UI also offers deliberate,
+  per-plan permanent deletion for files already in quarantine.
 - **Weekly digest**: what changed, what is still waiting, which cleanup is worth
   doing first (`steward weekly`, `--live` to rescan first).
 - **Auto-registers session artifacts**: a DSH plugin and a Claude Code `SessionEnd`
@@ -39,6 +40,7 @@ deleting it.
 pip install .            # or: pipx install .
 steward                 # 30-second tour: what it does, what it does not
 steward scan --workspace .          # read-only report
+steward ui --workspace .            # open the interactive local UI
 steward plan --select 3,7-12        # build a cleanup plan
 steward apply <plan-path> --yes     # move to quarantine (not delete)
 steward restore <plan-path> --yes   # put everything back
@@ -71,6 +73,7 @@ when to scan, proposes a plan, and waits for your yes before `apply`.
 | `steward register --session ID` | Record one session's touched files (used by hooks) |
 | `steward sediment --select 3,7 --note "why it is worth keeping"` | Commit a completed task to an Obsidian vault |
 | `steward audit` | Machine-wide scan across agent homes and projects |
+| `steward ui --workspace .` | Interactive local UI: review clusters, preview plans, quarantine, and restore |
 | `steward report --open` | Self-contained HTML dashboard: volumes, entry points, quarantine, next steps |
 | `steward quarantine` | What is sitting in quarantine and the exact restore command for each plan |
 | `steward` / `steward guide` | One-minute tour of what the tool does and where its limits are |
@@ -87,13 +90,26 @@ and `--session <id>` looks only at the files one conversation touched. With no f
 scans every agent home plus the current directory; when the current directory is your
 home directory it is left out.
 
+`steward ui` starts a local page at `127.0.0.1` and opens it in your browser; press
+Ctrl+C to stop the service. It supports project, agent, and session scans, artifact
+filters, cluster-level plan creation, and explicit confirmation before quarantine or
+restore. The quarantine list can be filtered by agent or project, and file lists can
+open the source or quarantined copy in the system file manager. It also offers optional
+permanent deletion of a quarantined plan after a file-list review, a checkbox, and
+typing the plan ID. The service runs only with the CLI process, makes no external connections, and
+does not display or send artifact contents to the browser; suspected credentials appear
+as paths only. Add
+`--no-open` to skip automatic browser launch.
+
 Every command accepts `--state-dir` (default `~/.steward`; it falls back to the
 system temp directory when the home directory is not writable).
 
 ## Safety model
 
-- **Nothing is deleted.** `apply` moves files into `~/.steward/quarantine` and writes
-  a manifest that `restore` uses.
+- **Nothing is deleted automatically.** `apply` moves files into `~/.steward/quarantine`
+  and writes a manifest that `restore` uses. The local UI can permanently delete one
+  quarantined plan after review and explicit confirmation; its plan and manifest remain
+  as receipts, and deleted files cannot be restored.
 - **`unknown` is a resting state.** A file needs at least two independent pieces of
   evidence before it can be marked clearable.
 - **Protected classes are never clearable**: credentials (contents are never read),
