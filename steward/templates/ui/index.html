@@ -105,13 +105,14 @@
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <div class="modal-backdrop hidden" id="modal-backdrop">
-    <section class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-description">
+    <section class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title" aria-describedby="modal-description">
       <button class="modal-close" id="modal-close" aria-label="关闭">×</button>
       <div class="modal-icon" id="modal-icon">✓</div>
       <span class="eyebrow" id="modal-eyebrow">确认计划</span>
       <h2 id="modal-title">检查这份计划</h2>
       <p id="modal-description"></p>
       <div class="modal-content" id="modal-content"></div>
+      <div class="modal-guard hidden" id="modal-guard"></div>
       <div class="modal-actions" id="modal-actions"></div>
     </section>
   </div>

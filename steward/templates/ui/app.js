@@ -96,6 +96,9 @@
 
   async function scanNow() {
     const button = byId("scan-button");
+    const previousResult = state.result;
+    const previousSelection = new Set(state.selected);
+    const previousPage = state.artifactPage;
     button.disabled = true;
     button.textContent = "正在扫描…";
     state.result = null;
@@ -113,8 +116,12 @@
       setScanFeedback("", false);
       renderAll();
     } catch (error) {
-      setScanFeedback(error.message, true);
-      showToast(error.message, true);
+      state.result = previousResult;
+      state.selected = previousSelection;
+      state.artifactPage = previousPage;
+      renderAll();
+      setScanFeedback(previousResult ? `${error.message} · 仍显示上次结果` : error.message, true);
+      showToast(previousResult ? "扫描失败，仍显示上次结果" : error.message, true);
     } finally {
       button.disabled = false;
       button.innerHTML = '<span class="button-icon">⌕</span>扫描';
@@ -449,20 +456,23 @@
     byId("modal-icon").classList.toggle("warning", Boolean(warning));
     const content = byId("modal-content");
     content.replaceChildren();
+    content.scrollTop = 0;
     if (summary) {
       const header = el("div", "modal-plan-summary");
       header.append(el("span", "", summary.label || "计划内容"), el("b", "", summary.value || ""));
       content.append(header);
     }
     content.append(createFileList(files, planInfo));
-    if (warning) content.append(el("div", "modal-warning", warning));
+    const guard = byId("modal-guard");
+    guard.replaceChildren();
+    if (warning) guard.append(el("div", "modal-warning", warning));
     let check = null;
     if (checkbox) {
       const label = el("label", "modal-confirm");
       check = el("input");
       check.type = "checkbox";
       label.append(check, document.createTextNode(checkbox));
-      content.append(label);
+      guard.append(label);
     }
     let typed = null;
     if (requiredText) {
@@ -474,8 +484,9 @@
       typed.spellcheck = false;
       typed.setAttribute("aria-label", "输入完整计划编号确认永久删除");
       label.append(typed);
-      content.append(label);
+      guard.append(label);
     }
+    guard.classList.toggle("hidden", guard.childElementCount === 0);
     const actionBox = byId("modal-actions");
     actionBox.replaceChildren();
     for (const action of actions || []) {
@@ -491,6 +502,7 @@
       updateEnabled();
     }
     byId("modal-backdrop").classList.remove("hidden");
+    byId("modal").scrollTop = 0;
     const close = byId("modal-close");
     close.focus();
   }

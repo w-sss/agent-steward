@@ -24,3 +24,8 @@ body{background:#fff;color:#1d1d1f;font-size:14px;line-height:1.5}.sidebar{backg
 .app-shell.compact-scan .field-block span{font-size:9px}
 @media(max-width:620px){.app-shell.compact-scan .scan-controls{grid-template-columns:1fr;gap:9px}.app-shell.compact-scan .scope-switch{justify-self:start}.app-shell.compact-scan .scan-fields{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:8px}.app-shell.compact-scan .field-block{min-width:0}.app-shell.compact-scan .scan-button{min-width:76px}}
 .app-shell.compact-scan .page-view{padding-top:26px}
+.modal-guard{display:grid;gap:8px;margin-top:9px}
+.modal-guard:empty{display:none}
+.modal-guard .modal-warning,.modal-guard .modal-confirm,.modal-guard .delete-confirm{margin-top:0}
+.modal-content{max-height:min(260px,36vh)}
+.modal-actions{position:sticky;bottom:0;z-index:1;background:#fff;padding-bottom:3px}
